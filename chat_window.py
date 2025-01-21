@@ -11,7 +11,8 @@ from PyQt5.QtWidgets import (
     QStackedWidget,
     QListWidget,
     QListWidgetItem,
-    QFrame
+    QFrame,
+    QInputDialog
 )
 from PyQt5.QtCore import Qt, QThread, pyqtSignal
 from PyQt5.QtGui import QFont, QColor
@@ -60,25 +61,35 @@ class ChatWorker(QThread):
 
     def run(self):
         try:
+            # API端点
+            url = "https://api.deepseek.com/v1/chat/completions"
+            
+            # 请求头
             headers = {
-                 "Authorization": f"Bearer {self.api_key}",
-                "Content-Type": "application/json"
+                "Content-Type": "application/json",
+                "Authorization": f"Bearer {self.api_key}"
             }
             
+            # 构建请求体
             data = {
+                "model": "deepseek-chat",
                 "messages": [
+                    {
+                        "role": "system",
+                        "content": "你是一个幽默风趣的AI助手，请用轻松幽默的方式回答用户问题"
+                    },
                     {
                         "role": "user",
                         "content": self.message
                     }
-                ]
+                ],
+                "temperature": 0.7,
+                "max_tokens": 200
             }
             
-            response = requests.post(
-                "https://api.deepseek.com/v1/chat/completions",
-                headers=headers,
-                json=data
-            )
+            # 发送请求
+            response = requests.post(url, headers=headers, json=data)
+            response.raise_for_status()
             
             if response.status_code == 200:
                 result = response.json()
@@ -178,26 +189,19 @@ class ChatBubble(QFrame):
                 max-width: 70%;
             }
         """)
-        
-        layout = QVBoxLayout()
-        
+        layout = QHBoxLayout()  
         # 消息内容
         content = QLabel(text)
         content.setWordWrap(True)
         content.setStyleSheet("""
-            QLabel {
-                color: white;
-                font-size: 14px;
-            }
+            color: black;
+            font-size: 14px;
         """)
-        
         # 时间戳
         time_label = QLabel(timestamp)
         time_label.setStyleSheet("""
-            QLabel {
-                color: #888888;
-                font-size: 10px;
-            }
+            color: #888888;
+            font-size: 10px;
         """)
         time_label.setAlignment(Qt.AlignRight)
         
@@ -210,30 +214,34 @@ class ChatBubble(QFrame):
                     margin-right: 0;
                 }
             """)
-            layout.addWidget(content)
-            layout.addWidget(time_label)
+            content.setStyleSheet("color: white;")  # 用户消息使用白色文字以提高蓝色背景上的可读性
         else:
             self.setStyleSheet(self.styleSheet() + """
                 QFrame {
                     background-color: #e4e6eb;
                 }
-                QLabel {
-                    color: black;
-                }
             """)
-            layout.addWidget(content)
-            layout.addWidget(time_label)
+            
+        # 添加内容
+        layout.addWidget(content)
+        layout.addWidget(time_label)
             
         self.setLayout(layout)
+
+import os
 
 class ChatWindow(QWidget):
     def __init__(self):
         super().__init__()
         self.api_key = None
+        self.api_file = os.path.join(os.path.dirname(__file__), "api_keys.json")
         
         # 主窗口设置
         self.setWindowTitle("桌面宠物聊天")
-        self.setFixedSize(600, 800)
+        self.setFixedSize(400, 600)  # 调整为更紧凑的窗口尺寸
+        
+        # 加载保存的API密钥
+        self.load_api_keys()
         
         # 使用堆叠布局
         self.stacked_widget = QStackedWidget()
@@ -286,6 +294,24 @@ class ChatWindow(QWidget):
         """)
         self.input_box.returnPressed.connect(self.send_message)
         
+        # 设置按钮
+        settings_button = QPushButton("⚙")
+        settings_button.setStyleSheet("""
+            QPushButton {
+                background-color: #666666;
+                color: white;
+                padding: 10px;
+                border: none;
+                border-radius: 20px;
+                min-width: 40px;
+            }
+            QPushButton:hover {
+                background-color: #555555;
+            }
+        """)
+        settings_button.clicked.connect(self.show_settings)
+        
+        # 发送按钮
         send_button = QPushButton("发送")
         send_button.setStyleSheet("""
             QPushButton {
@@ -302,6 +328,7 @@ class ChatWindow(QWidget):
         send_button.clicked.connect(self.send_message)
         
         input_layout.addWidget(self.input_box)
+        input_layout.addWidget(settings_button)
         input_layout.addWidget(send_button)
         
         # 添加到布局
@@ -338,6 +365,165 @@ class ChatWindow(QWidget):
         """处理错误"""
         QMessageBox.critical(self, "错误", error)
         
+    def load_api_keys(self):
+        """加载保存的API密钥"""
+        if os.path.exists(self.api_file):
+            try:
+                with open(self.api_file, "r") as f:
+                    self.api_keys = json.load(f)
+            except:
+                self.api_keys = []
+        else:
+            self.api_keys = []
+            
+    def save_api_keys(self):
+        """保存API密钥"""
+        with open(self.api_file, "w") as f:
+            json.dump(self.api_keys, f)
+            
+    def show_settings(self):
+        """显示API管理窗口"""
+        self.settings_window = APIManagementWindow(self)
+        self.settings_window.show()
+
+class APIManagementWindow(QWidget):
+    """API管理窗口"""
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.parent = parent
+        self.setWindowTitle("API密钥管理")
+        self.setFixedSize(400, 300)
+        
+        # 主布局
+        layout = QVBoxLayout()
+        
+        # API密钥列表
+        self.api_list = QListWidget()
+        self.api_list.setStyleSheet("""
+            QListWidget {
+                border: 1px solid #ddd;
+                border-radius: 5px;
+                padding: 5px;
+            }
+        """)
+        self.refresh_api_list()
+        
+        # 按钮布局
+        button_layout = QHBoxLayout()
+        
+        # 添加按钮
+        add_button = QPushButton("添加")
+        add_button.setStyleSheet("""
+            QPushButton {
+                background-color: #4CAF50;
+                color: white;
+                padding: 5px 10px;
+                border: none;
+                border-radius: 5px;
+            }
+            QPushButton:hover {
+                background-color: #45a049;
+            }
+        """)
+        add_button.clicked.connect(self.add_api_key)
+        
+        # 删除按钮
+        delete_button = QPushButton("删除")
+        delete_button.setStyleSheet("""
+            QPushButton {
+                background-color: #f44336;
+                color: white;
+                padding: 5px 10px;
+                border: none;
+                border-radius: 5px;
+            }
+            QPushButton:hover {
+                background-color: #e53935;
+            }
+        """)
+        delete_button.clicked.connect(self.delete_api_key)
+        
+        # 验证按钮
+        verify_button = QPushButton("验证")
+        verify_button.setStyleSheet("""
+            QPushButton {
+                background-color: #2196F3;
+                color: white;
+                padding: 5px 10px;
+                border: none;
+                border-radius: 5px;
+            }
+            QPushButton:hover {
+                background-color: #1E88E5;
+            }
+        """)
+        verify_button.clicked.connect(self.verify_api_key)
+        
+        button_layout.addWidget(add_button)
+        button_layout.addWidget(delete_button)
+        button_layout.addWidget(verify_button)
+        
+        # 添加到主布局
+        layout.addWidget(self.api_list)
+        layout.addLayout(button_layout)
+        
+        self.setLayout(layout)
+        
+    def refresh_api_list(self):
+        """刷新API密钥列表"""
+        self.api_list.clear()
+        for api in self.parent.api_keys:
+            # 显示API名称和部分密钥
+            item = QListWidgetItem(f"{api['name']} ({api['key'][:4]}...{api['key'][-4:]})")
+            self.api_list.addItem(item)
+            
+    def add_api_key(self):
+        """添加API密钥"""
+        # 获取API名称
+        name, ok = QInputDialog.getText(self, "添加API", "请输入API名称：")
+        if not ok or not name:
+            return
+            
+        # 获取API密钥    
+        key, ok = QInputDialog.getText(self, "添加API", "请输入API密钥：")
+        if ok and key:
+            # 保存为包含名称和密钥的对象
+            self.parent.api_keys.append({
+                "name": name,
+                "key": key
+            })
+            self.parent.save_api_keys()
+            self.refresh_api_list()
+            
+    def delete_api_key(self):
+        """删除选中的API密钥"""
+        selected = self.api_list.currentRow()
+        if selected >= 0:
+            # 确认删除
+            confirm = QMessageBox.question(
+                self,
+                "确认删除",
+                f"确定要删除 {self.parent.api_keys[selected]['name']} 吗？",
+                QMessageBox.Yes | QMessageBox.No
+            )
+            if confirm == QMessageBox.Yes:
+                self.parent.api_keys.pop(selected)
+                self.parent.save_api_keys()
+                self.refresh_api_list() 
+    def verify_api_key(self):
+        """验证选中的API密钥"""
+        selected = self.api_list.currentRow()
+        if selected >= 0:
+            key = self.parent.api_keys[selected]
+            self.validator = APIValidator(key)
+            self.validator.validation_complete.connect(self.handle_validation_result)
+            self.validator.start()     
+    def handle_validation_result(self, success, message):
+        """处理验证结果"""
+        if success:
+            QMessageBox.information(self, "验证成功", "API密钥验证成功")
+        else:
+            QMessageBox.warning(self, "验证失败", message)
     def add_message(self, text, is_user):
         """添加消息到聊天记录"""
         # 创建气泡

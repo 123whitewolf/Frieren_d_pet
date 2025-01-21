@@ -118,10 +118,10 @@ class SimpleDesktopPet(QLabel):
         # 设置初始表情
         self.change_expression()
         
-        # 设置初始位置在屏幕左下角
+        # 设置初始位置在屏幕右下角，距离底部100像素
         screen = self.screen().availableGeometry()
-        x = 0
-        y = screen.height() - self.height()
+        x = screen.width() - self.width() - 50
+        y = screen.height() - self.height() - 100
         self.move(x, y)
         self.show()
         
@@ -152,9 +152,9 @@ class SimpleDesktopPet(QLabel):
             raise ValueError(f"无法加载图片: {expression}")
             
         # 缩放图片到70x70
-        scaled_pixmap = pixmap.scaled(70, 70, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+        scaled_pixmap = pixmap.scaled(90, 90, Qt.KeepAspectRatio, Qt.SmoothTransformation)
         self.setPixmap(scaled_pixmap)
-        self.resize(70, 70)
+        self.resize(90, 90)
         
     def start_moving(self):
         """开始移动"""
