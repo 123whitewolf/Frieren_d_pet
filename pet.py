@@ -2,93 +2,9 @@ import sys
 import random
 import os
 from PyQt5.QtWidgets import QLabel, QMenu, QAction
-from PyQt5.QtGui import QPixmap, QCursor, QPainter
-from PyQt5.QtCore import Qt, QTimer, QPoint, QThread, pyqtSignal
-from chat_window import ChatWindow
-
-class TextListener(QThread):
-    """文本对话线程"""
-    response_received = pyqtSignal(str)
-    error_occurred = pyqtSignal(str)
-
-    def __init__(self):
-        super().__init__()
-        self.running = True
-        self.api_key = None
-        self.conversation_history = []
-        self.style = "幽默"
-
-    def set_api_key(self, api_key):
-        self.api_key = api_key
-
-    def run(self):
-        print("文本对话线程启动")
-        while self.running:
-            try:
-                if not self.api_key:
-                    self.error_occurred.emit("未设置API密钥")
-                    continue
-                
-                # 模拟对话
-                if len(self.conversation_history) == 0:
-                    response = "你好！我是你的幽默助手，有什么可以帮你的吗？"
-                else:
-                    response = self.generate_response()
-                
-                self.response_received.emit(response)
-                self.sleep(1)  # 防止CPU占用过高
-                
-            except Exception as e:
-                error_msg = f"发生错误: {str(e)}"
-                print(error_msg)
-                self.error_occurred.emit(error_msg)
-
-    def generate_response(self):
-        """调用deepseek API生成回复"""
-        import requests
-        
-        try:
-            # API端点
-            url = "https://api.deepseek.com/v1/chat/completions"
-            
-            # 请求头
-            headers = {
-                "Content-Type": "application/json",
-                "Authorization": f"Bearer {self.api_key}"
-            }
-            
-            # 构建请求体
-            data = {
-                "model": "deepseek-chat",
-                "messages": [{
-                    'role': 'system',
-                    'content': f'你是一个幽默风趣的AI助手，请用轻松幽默的方式回答用户问题。当前风格：{self.style}'
-                }] + self.conversation_history,
-                "temperature": 0.7,
-                "max_tokens": 200
-            }
-            
-            # 发送请求
-            response = requests.post(url, headers=headers, json=data)
-            response.raise_for_status()
-            
-            # 解析响应
-            result = response.json()
-            return result['choices'][0]['message']['content']
-            
-        except Exception as e:
-            self.error_occurred.emit(f"API调用失败: {str(e)}")
-            return "抱歉，我暂时无法回答这个问题"
-
-    def stop(self):
-        self.running = False
-
-    def add_message(self, message):
-        """添加用户消息到对话历史"""
-        self.conversation_history.append({
-            'role': 'user',
-            'content': message
-        })
+from PyQt5.QtGui import QPixmap, QCursor
+from PyQt5.QtCore import Qt, QTimer, QPoint,QSize
+from PyQt5.QtCore import QPropertyAnimation, QEasingCurve
 
 class SimpleDesktopPet(QLabel):
     def __init__(self):
@@ -113,6 +29,7 @@ class SimpleDesktopPet(QLabel):
         """初始化界面"""
         self.setWindowFlags(Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint)
         self.setAttribute(Qt.WA_TranslucentBackground, True)
+        self.setAttribute(Qt.WA_ShowWithoutActivating, True)
         self.setCursor(Qt.PointingHandCursor)
         
         # 设置初始表情
